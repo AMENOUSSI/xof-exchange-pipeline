@@ -1,33 +1,54 @@
 """
-Pipeline ETL — Suivi des taux de change du Franc CFA (XOF)
-Extract → Transform → Load → Visualisation
+ETL Pipeline — CFA Franc (XOF) Exchange Rate Tracker
+Extract -> Transform -> Load -> Visualization
 """
 
 import requests
 import pandas as pd
-import sqlite3
+from sqlalchemy import create_engine
 from datetime import datetime
 import matplotlib.pyplot as plt
+from dotenv import load_dotenv
 import os
 
-DB_PATH = "data/exchange_rates.db"
-API_URL = "https://open.er-api.com/v6/latest/USD"  # Gratuit, sans clé API
+# Load environment variables from the .env file
+
+load_dotenv()
+
+DB_CONFIG = {
+    "host": os.getenv("DB_HOST"),
+    "port": os.getenv("DB_PORT"),
+    "database": os.getenv("DB_NAME"),
+    "user": os.getenv("DB_USER"),
+    "password": os.getenv("DB_PASSWORD"),
+}
+
+# API endpoint for real-time exchange rates
+
+API_URL = "https://open.er-api.com/v6/latest/USD"
 TARGET_CURRENCIES = ["XOF", "EUR", "GBP", "CNY", "NGN", "GHS"]
 
+# Creates a connection engine to the PostgreSQL database
+
+def get_engine():
+    url = f"postgresql://{DB_CONFIG['user']}:{DB_CONFIG['password']}@{DB_CONFIG['host']}:{DB_CONFIG['port']}/{DB_CONFIG['database']}"
+    return create_engine(url)
+
+# ETL pipeline steps
 
 def extract() -> dict:
-    """Récupère les taux de change en temps réel depuis l'API."""
-    print("[EXTRACT] Récupération des taux de change...")
+    """Fetches real-time exchange rates from the API."""
+    print("[EXTRACT] Fetching exchange rates...")
     response = requests.get(API_URL, timeout=10)
     response.raise_for_status()
     data = response.json()
-    print(f"[EXTRACT] {len(data['rates'])} devises récupérées.")
+    print(f"[EXTRACT] {len(data['rates'])} currencies retrieved.")
     return data
 
 
 def transform(raw_data: dict) -> pd.DataFrame:
-    """Filtre et structure les données en DataFrame propre."""
-    print("[TRANSFORM] Nettoyage et structuration...")
+    """Filters and structures the raw data into a clean DataFrame."""
+    print("[TRANSFORM] Cleaning and structuring data...")
     timestamp = datetime.utcfromtimestamp(raw_data["time_last_update_unix"])
 
     rows = []
@@ -43,38 +64,36 @@ def transform(raw_data: dict) -> pd.DataFrame:
 
     df = pd.DataFrame(rows)
 
-    # Calcul dérivé : combien de XOF pour 1 unité de chaque devise
+    # Derived metric: how much XOF for 1 unit of each currency
     xof_rate = df[df["target_currency"] == "XOF"]["rate"].values[0]
     df["rate_in_xof"] = df["rate"].apply(lambda x: round(xof_rate / x, 2) if x != 0 else None)
 
-    print(f"[TRANSFORM] {len(df)} lignes prêtes.")
+    print(f"[TRANSFORM] {len(df)} rows ready.")
     return df
 
 
 def load(df: pd.DataFrame):
-    """Charge les données dans SQLite (historisation par append)."""
-    print("[LOAD] Écriture en base de données...")
-    os.makedirs("data", exist_ok=True)
-    conn = sqlite3.connect(DB_PATH)
-    df.to_sql("exchange_rates", conn, if_exists="append", index=False)
-    conn.close()
-    print(f"[LOAD] {len(df)} lignes ajoutées à {DB_PATH}")
+    """Loads the data into PostgreSQL (append-only historization)."""
+    print("[LOAD] Writing to PostgreSQL database...")
+    engine = get_engine()
+    df.to_sql("exchange_rates", engine, if_exists="append", index=False)
+    print(f"[LOAD] {len(df)} rows added to PostgreSQL (table exchange_rates)")
+    engine.dispose()
 
 
 def analyze_and_visualize():
-    """Requête la base et génère un graphique de synthèse."""
-    print("[ANALYZE] Génération du graphique...")
-    conn = sqlite3.connect(DB_PATH)
-    df = pd.read_sql("SELECT * FROM exchange_rates ORDER BY timestamp", conn)
-    conn.close()
+    """Queries the database and generates a summary chart."""
+    print("[ANALYZE] Generating chart...")
+    engine = get_engine()
+    df = pd.read_sql("SELECT * FROM exchange_rates ORDER BY timestamp", engine)
 
     latest = df[df["date"] == df["date"].max()]
 
     plt.figure(figsize=(10, 6))
     bars = plt.bar(latest["target_currency"], latest["rate_in_xof"], color="#059669")
-    plt.title(f"Valeur en XOF (Franc CFA) — {latest['date'].iloc[0]}", fontsize=14, fontweight="bold")
-    plt.ylabel("Montant en XOF")
-    plt.xlabel("Devise")
+    plt.title(f"XOF (CFA Franc) Value — {latest['date'].iloc[0]}", fontsize=14, fontweight="bold")
+    plt.ylabel("Amount in XOF")
+    plt.xlabel("Currency")
 
     for bar in bars:
         height = bar.get_height()
@@ -84,12 +103,12 @@ def analyze_and_visualize():
     plt.tight_layout()
     os.makedirs("output", exist_ok=True)
     plt.savefig("output/xof_rates_latest.png", dpi=150)
-    print("[ANALYZE] Graphique sauvegardé : output/xof_rates_latest.png")
+    print("[ANALYZE] Chart saved: output/xof_rates_latest.png")
 
 
 def run_pipeline():
     print("=" * 50)
-    print("DÉBUT DU PIPELINE —", datetime.now().isoformat())
+    print("PIPELINE STARTED —", datetime.now().isoformat())
     print("=" * 50)
 
     raw = extract()
@@ -98,7 +117,7 @@ def run_pipeline():
     analyze_and_visualize()
 
     print("=" * 50)
-    print("PIPELINE TERMINÉ AVEC SUCCÈS")
+    print("PIPELINE COMPLETED SUCCESSFULLY")
     print("=" * 50)
 
 
