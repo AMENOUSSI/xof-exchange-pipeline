@@ -1,4 +1,4 @@
-# 📊 XOF Exchange Rate Pipeline
+# XOF Exchange Rate Pipeline
 
 An ETL pipeline that extracts, transforms, and historizes exchange rates for the CFA Franc (XOF) against major international and regional currencies (EUR, GBP, CNY, NGN, GHS).
 
