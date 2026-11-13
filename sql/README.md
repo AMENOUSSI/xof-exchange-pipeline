@@ -40,9 +40,14 @@ About 14,000 rows after the backfill.
 python scripts/backfill_history.py      # ~11,000 rows, 2016 → today
 python pipeline.py                       # today's live rates, incl. NGN and GHS
 
-# 2. SQL layer
-cd sql
-psql -d xof_pipeline -f run_all.sql      # schema → transform → views → checks → analysis
+# 2. SQL layer (from the project root)
+psql -U postgres -d xof_pipeline -f sql/run_all.sql   # schema → transform → views → checks → analysis
+```
+
+On Windows, `psql` is often not on the PATH; call it by its full path in PowerShell:
+
+```powershell
+& "C:\Program Files\PostgreSQL\18\bin\psql.exe" -U postgres -d xof_pipeline -f sql/run_all.sql
 ```
 
 Every step is safe to re-run: the backfill replaces its own rows, the transform
