@@ -8,7 +8,7 @@
 
 WITH checks AS (
     -- The CFA franc is pegged to the euro: 1 EUR must always be 655.957 XOF.
-    SELECT 1 AS id, 'EUR/XOF parity holds (655.957 ± 0.05)' AS check_name, 'FAIL' AS on_failure,
+    SELECT 1 AS id, 'EUR/XOF parity holds (655.957 +/- 0.05)' AS check_name, 'FAIL' AS on_failure,
            COUNT(*) AS failures
     FROM fx_rate
     WHERE currency_code = 'EUR' AND ABS(xof_per_unit - 655.957) > 0.05
@@ -25,8 +25,9 @@ WITH checks AS (
     ) incomplete
 
     UNION ALL
-    -- The live pipeline can run several times a day: raw snapshots must not be
-    -- loaded twice (same timestamp and currency).
+    -- The API refreshes once a day: the same snapshot (timestamp + currency)
+    -- must not be stored twice. If this fails on old data, run
+    -- sql/maintenance/remove_raw_duplicates.sql once.
     SELECT 3, 'No duplicate raw snapshot', 'FAIL', COALESCE(SUM(n - 1), 0)
     FROM (
         SELECT COUNT(*) AS n

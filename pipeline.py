@@ -5,7 +5,7 @@ Extract -> Transform -> Load -> Visualization
 
 import requests
 import pandas as pd
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, inspect, text
 from datetime import datetime
 import matplotlib.pyplot as plt
 from dotenv import load_dotenv
@@ -73,9 +73,24 @@ def transform(raw_data: dict) -> pd.DataFrame:
 
 
 def load(df: pd.DataFrame):
-    """Loads the data into PostgreSQL (append-only historization)."""
+    """Loads the data into PostgreSQL (append-only historization).
+
+    The API refreshes its rates once a day, so running the pipeline twice the
+    same day returns the same snapshot: it is skipped instead of duplicated.
+    """
     print("[LOAD] Writing to PostgreSQL database...")
     engine = get_engine()
+    snapshot = df["timestamp"].iloc[0]
+    if inspect(engine).has_table("exchange_rates"):
+        with engine.connect() as conn:
+            already_loaded = conn.execute(
+                text("SELECT 1 FROM exchange_rates WHERE timestamp = :ts LIMIT 1"),
+                {"ts": snapshot},
+            ).first()
+        if already_loaded:
+            print(f"[LOAD] Snapshot {snapshot} already loaded, nothing to add.")
+            engine.dispose()
+            return
     df.to_sql("exchange_rates", engine, if_exists="append", index=False)
     print(f"[LOAD] {len(df)} rows added to PostgreSQL (table exchange_rates)")
     engine.dispose()
