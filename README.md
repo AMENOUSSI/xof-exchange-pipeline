@@ -81,13 +81,32 @@ Each run:
 
 ![XOF exchange rates chart](output/xof_rates_latest.png)
 
+## SQL Analysis Layer
+
+The [`sql/`](sql/) folder adds a clean PostgreSQL model and ten years of history
+(ECB reference rates since 2016, loaded by `scripts/backfill_history.py`), then
+answers questions about the CFA franc with SQL: window functions, CTEs, a
+materialised view, gaps-and-islands, correlations and data-quality checks.
+It is the final project of the Complete SQL Bootcamp (Udemy).
+See [sql/README.md](sql/README.md) for the queries and the findings.
+
 ## Project Structure
 
 ```
 xof-exchange-pipeline/
-├── pipeline.py          # Main script (extract → transform → load → analyze)
-├── requirements.txt     # Python dependencies
-├── .env                 # PostgreSQL credentials (not committed)
+├── pipeline.py                  # Main script (extract → transform → load → analyze)
+├── scripts/
+│   └── backfill_history.py      # Loads daily ECB rates since 2016
+├── sql/
+│   ├── 01_schema.sql            # Typed, normalised model
+│   ├── 02_transform.sql         # Raw → clean, idempotent upsert
+│   ├── 03_views.sql             # Daily view, monthly materialised view
+│   ├── 04_analysis.sql          # Seven analysis questions
+│   ├── 05_quality_checks.sql    # Data quality tests
+│   ├── run_all.sql
+│   └── README.md                # Results and findings
+├── requirements.txt             # Python dependencies
+├── .env                         # PostgreSQL credentials (not committed)
 ├── .gitignore
 ├── output/
 │   └── xof_rates_latest.png
@@ -97,7 +116,7 @@ xof-exchange-pipeline/
 ## Roadmap
 
 - Automated orchestration with Airflow (daily scheduled runs)
-- Data quality tests with Great Expectations
+- Data quality tests with Great Expectations (first checks are in SQL: `sql/05_quality_checks.sql`)
 - Interactive dashboard with Streamlit
 - Containerization with Docker for easier deployment
 
